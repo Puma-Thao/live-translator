@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Phiên Dịch Live EN → VI (v2.2)</title>
+  <title>Phiên Dịch Live EN → VI (v2.3)</title>
   <style>
     :root {
       --bg: #000000;
@@ -334,7 +334,7 @@
   <div class="topbar">
     <div class="status-wrap">
       <span id="statusDot" class="dot"></span>
-      <span id="statusText">Sẵn sàng (v2.2)</span>
+      <span id="statusText">Sẵn sàng (v2.3)</span>
     </div>
     <div class="top-actions">
       <button id="modeBtn" class="chip-btn ai-mode" title="Chuyển chế độ thu âm">🎙️ AI Audio</button>
@@ -348,7 +348,7 @@
   <div class="panes">
     <div class="pane pane-en">
       <div class="pane-header">
-        <span>English (v2.2)</span>
+        <span>English (v2.3)</span>
         <span id="timerLabel"></span>
       </div>
       <div id="enContainer" class="scroll-area">
@@ -382,9 +382,8 @@
       <div class="field">
         <label for="modelSelect">Model Gemini ưu tiên</label>
         <select id="modelSelect">
-          <option value="gemini-2.5-flash">gemini-2.5-flash (Tự dự phòng sang lite nếu quá tải)</option>
-          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Nhanh, ít quá tải)</option>
-          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash (Tự dự phòng sang 3.5-flash-lite)</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Nhanh, ổn định)</option>
         </select>
       </div>
       <div class="modal-actions">
@@ -458,7 +457,11 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
 
     function init() {
       apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
-      const savedModel = localStorage.getItem('gemini_model');
+      let savedModel = localStorage.getItem('gemini_model');
+      if (savedModel === 'gemini-2.5-flash-lite') {
+        savedModel = 'gemini-3.5-flash-lite';
+        localStorage.setItem('gemini_model', savedModel);
+      }
       if (savedModel) modelSelect.value = savedModel;
       updateModeUI();
 
@@ -509,13 +512,12 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       enContainer.scrollTop = enContainer.scrollHeight;
     }
 
-    // ================= GỌI GEMINI CÓ TỰ ĐỘNG DỰ PHÒNG (AUTO-FALLBACK) =================
     async function fetchGeminiWithFallback(payload) {
       const apiKey = localStorage.getItem('gemini_api_key');
       const primary = localStorage.getItem('gemini_model') || 'gemini-2.5-flash';
-      const models = primary === 'gemini-2.5-flash-lite'
-        ? ['gemini-2.5-flash-lite', 'gemini-2.5-flash']
-        : [primary, 'gemini-2.5-flash-lite'];
+      const models = primary === 'gemini-3.5-flash-lite'
+        ? ['gemini-3.5-flash-lite', 'gemini-2.5-flash']
+        : ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
 
       let lastErr = null;
       for (const model of models) {
@@ -534,8 +536,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
         const msg = errData?.error?.message || `HTTP ${res.status}`;
         lastErr = new Error(msg);
 
-        // Nếu quá tải (503/429), thử ngay model dự phòng
-        if (res.status === 503 || res.status === 429 || msg.toLowerCase().includes('high demand')) {
+        if (res.status === 503 || res.status === 429 || res.status === 404 || msg.toLowerCase().includes('high demand') || msg.toLowerCase().includes('no longer available')) {
           continue;
         }
         throw lastErr;
@@ -543,7 +544,6 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       throw lastErr;
     }
 
-    // ================= CHẾ ĐỘ 1: AI AUDIO =================
     async function startAiAudioMode() {
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -666,7 +666,6 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       });
     }
 
-    // ================= CHẾ ĐỘ 2: LIVE SAFARI =================
     function setupRecognition() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) return null;
@@ -768,12 +767,10 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       if (recognition) { try { recognition.stop(); } catch (e) {} }
     }
 
-    // ================= ĐIỀU KHIỂN CHUNG =================
     function startListening() {
       const apiKey = localStorage.getItem('gemini_api_key');
       if (!apiKey) { settingsModal.classList.add('open'); return; }
 
-      // Mở khóa âm thanh cho iOS Safari ngay khi chạm nút
       if ('speechSynthesis' in window && !isMuted) {
         window.speechSynthesis.cancel();
         const unlock = new SpeechSynthesisUtterance('Bắt đầu');
@@ -815,7 +812,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       micBtn.classList.remove('recording');
       micBtn.innerHTML = '🎙️ Bắt đầu nghe';
       cutBtn.disabled = true;
-      setStatus('', 'Đã tạm dừng (v2.2)');
+      setStatus('', 'Đã tạm dừng (v2.3)');
       releaseWakeLock();
 
       if (recognition) { try { recognition.stop(); } catch (e) {} }
