@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Phiên Dịch Live EN → VI</title>
+  <title>Phiên Dịch Live EN → VI (v2.1)</title>
   <style>
     :root {
       --bg: #000000;
@@ -334,10 +334,10 @@
   <div class="topbar">
     <div class="status-wrap">
       <span id="statusDot" class="dot"></span>
-      <span id="statusText">Sẵn sàng</span>
+      <span id="statusText">Sẵn sàng (v2.1)</span>
     </div>
     <div class="top-actions">
-      <button id="modeBtn" class="chip-btn" title="Chuyển chế độ thu âm">⚡ Live</button>
+      <button id="modeBtn" class="chip-btn ai-mode" title="Chuyển chế độ thu âm">🎙️ AI Audio</button>
       <button id="speedBtn" class="chip-btn" title="Tốc độ đọc">1.25x</button>
       <button id="muteBtn" class="chip-btn active" title="Bật/Tắt đọc loa/tai nghe">🔊</button>
       <button id="clearBtn" class="chip-btn" title="Xóa màn hình">🗑️</button>
@@ -348,11 +348,11 @@
   <div class="panes">
     <div class="pane pane-en">
       <div class="pane-header">
-        <span>English (Live)</span>
+        <span>English (v2.1)</span>
         <span id="timerLabel"></span>
       </div>
       <div id="enContainer" class="scroll-area">
-        <div class="empty-hint">Bấm <b>Bắt đầu nghe</b>.<br/>Nếu chế độ <b>⚡ Live</b> bị lỗi trên iPhone, hãy bấm đổi sang <b>🎙️ AI Audio</b> ở góc trên.</div>
+        <div class="empty-hint">Đang ở chế độ <b>🎙️ AI Audio</b> (ổn định nhất cho iPhone & xưởng ồn).<br/>Bấm <b>Bắt đầu nghe</b> để thu âm theo nhịp 6 giây hoặc bấm <b>⚡ Dịch ngay</b> bất kỳ lúc nào.</div>
       </div>
     </div>
 
@@ -362,7 +362,7 @@
         <span id="countLabel">0 câu</span>
       </div>
       <div id="viContainer" class="scroll-area">
-        <div class="empty-hint">Bản dịch sẽ hiện tại đây. Âm thanh tự phát ra tai nghe Bluetooth (nếu đã kết nối) hoặc loa iPhone.</div>
+        <div class="empty-hint">Bản dịch sẽ hiện tại đây và phát qua tai nghe Bluetooth (nếu đã kết nối) hoặc loa iPhone.</div>
       </div>
     </div>
   </div>
@@ -397,7 +397,7 @@
   <script>
     const SPEEDS = [1.0, 1.25, 1.4];
     const LIVE_HARD_CAP_MS = 10000;
-    const AI_CHUNK_MS = 7000;
+    const AI_CHUNK_MS = 6000;
 
     const SYSTEM_PROMPT_TEXT = `Bạn là phiên dịch viên cabin chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
 Nhiệm vụ: Dịch đoạn tiếng Anh [CẦN DỊCH] sang tiếng Việt tự nhiên, ngắn gọn, rõ ý để đọc nhanh qua tai nghe.
@@ -408,14 +408,15 @@ Quy tắc:
 
     const SYSTEM_PROMPT_AUDIO = `Bạn là phiên dịch viên cabin chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
 Hãy nghe đoạn audio tiếng Anh đính kèm, chép lại chính xác tiếng Anh và dịch sang tiếng Việt tự nhiên, ngắn gọn.
-Nếu đoạn audio chỉ có tiếng ồn hoặc im lặng, trả về JSON rỗng {"en":"","vi":""}.
+Nếu đoạn audio chỉ có tiếng ồn, tiếng thở hoặc im lặng, trả về JSON rỗng {"en":"","vi":""}.
 Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc markdown).`;
 
-    let engineMode = localStorage.getItem('engine_mode') || 'live'; // 'live' | 'ai'
+    let engineMode = localStorage.getItem('engine_mode') || 'ai'; // Mặc định AI Audio cho iPhone
     let isListening = false;
     let isMuted = false;
     let isSpeakingTTS = false;
     let speedIndex = 1;
+    let liveAbortCount = 0;
 
     let recognition = null;
     let mediaStream = null;
@@ -507,104 +508,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       enContainer.scrollTop = enContainer.scrollHeight;
     }
 
-    // ================= CHẾ ĐỘ 1: LIVE SAFARI (continuous = false cho iOS) =================
-    function setupRecognition() {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) return null;
-
-      const rec = new SpeechRecognition();
-      rec.lang = 'en-US';
-      rec.continuous = false; // Bắt buộc false trên iOS Safari để tránh lỗi 'aborted'
-      rec.interimResults = true;
-
-      rec.onstart = () => {
-        if (isListening) {
-          setStatus('listening', 'Live: Đang nghe...');
-          startLiveHardCapTimer();
-        }
-      };
-
-      rec.onresult = (event) => {
-        let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const res = event.results[i];
-          const text = res[0].transcript.trim();
-          if (!text) continue;
-
-          if (res.isFinal) {
-            currentInterim = '';
-            removeInterimBubble();
-            handleFinalEnglish(text);
-            resetLiveHardCapTimer();
-          } else {
-            interim += (interim ? ' ' : '') + text;
-          }
-        }
-        if (interim) {
-          currentInterim = interim;
-          renderInterimBubble(interim);
-        }
-      };
-
-      rec.onerror = (event) => {
-        const err = event.error || 'unknown';
-        if (err === 'no-speech' || err === 'aborted') return;
-        setStatus('error', `Lỗi Live: ${err}`);
-        if (err === 'service-not-allowed' || err === 'not-allowed') {
-          appendSystemError(`Lỗi "${err}": Chuyển sang chế độ "🎙️ AI Audio" ở góc trên để chạy ổn định hơn.`);
-          stopListening();
-        }
-      };
-
-      rec.onend = () => {
-        stopLiveHardCapTimer();
-        if (isListening && engineMode === 'live' && !isSpeakingTTS) {
-          setTimeout(() => {
-            if (isListening && engineMode === 'live' && !isSpeakingTTS) {
-              try { rec.start(); } catch (e) {}
-            }
-          }, 200);
-        }
-      };
-
-      return rec;
-    }
-
-    function startLiveHardCapTimer() {
-      stopLiveHardCapTimer();
-      chunkStartTime = Date.now();
-      hardCapTimer = setTimeout(() => {
-        if (isListening && engineMode === 'live' && currentInterim.trim()) forceCutLive();
-      }, LIVE_HARD_CAP_MS);
-
-      capCountdownInterval = setInterval(() => {
-        if (!isListening || !currentInterim.trim()) { timerLabel.textContent = ''; return; }
-        timerLabel.textContent = `${Math.floor((Date.now() - chunkStartTime) / 1000)}s / 10s`;
-      }, 500);
-    }
-
-    function resetLiveHardCapTimer() {
-      if (isListening && engineMode === 'live') startLiveHardCapTimer();
-    }
-
-    function stopLiveHardCapTimer() {
-      if (hardCapTimer) clearTimeout(hardCapTimer);
-      if (capCountdownInterval) clearInterval(capCountdownInterval);
-      hardCapTimer = null;
-      capCountdownInterval = null;
-      timerLabel.textContent = '';
-    }
-
-    function forceCutLive() {
-      const text = currentInterim.trim();
-      if (!text) return;
-      currentInterim = '';
-      removeInterimBubble();
-      handleFinalEnglish(text);
-      if (recognition) { try { recognition.stop(); } catch (e) {} }
-    }
-
-    // ================= CHẾ ĐỘ 2: AI AUDIO (MediaRecorder -> Gemini) =================
+    // ================= CHẾ ĐỘ 1: AI AUDIO (MediaRecorder -> Gemini) =================
     async function startAiAudioMode() {
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -632,9 +536,9 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       mediaRecorder.onstop = () => {
         const blob = new Blob(audioChunks, { type: mimeType });
         if (isListening && engineMode === 'ai') {
-          recordNextAiChunk(); // Nối nhịp thu tiếp ngay lập tức
+          recordNextAiChunk();
         }
-        if (blob.size > 2000) {
+        if (blob.size > 1500) {
           processAiAudioBlob(blob, mimeType);
         }
       };
@@ -651,7 +555,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
 
       aiCountdownInterval = setInterval(() => {
         if (!isListening || engineMode !== 'ai') { timerLabel.textContent = ''; return; }
-        timerLabel.textContent = `${Math.floor((Date.now() - aiChunkStart) / 1000)}s / 7s`;
+        timerLabel.textContent = `${Math.floor((Date.now() - aiChunkStart) / 1000)}s / 6s`;
       }, 500);
     }
 
@@ -702,7 +606,10 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
           })
         });
 
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData?.error?.message || `HTTP ${res.status}`);
+        }
         const data = await res.json();
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
         const parsed = JSON.parse(rawText);
@@ -720,7 +627,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
           }
         }
       } catch (err) {
-        console.warn('AI Audio error:', err);
+        appendSystemError(`Lỗi AI Audio: ${err.message}`);
       } finally {
         if (isListening && engineMode === 'ai' && reqId === latestRequestId) {
           setStatus('listening', 'AI Audio: Đang thu...');
@@ -736,11 +643,118 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       });
     }
 
+    // ================= CHẾ ĐỘ 2: LIVE SAFARI (Chống lặp aborted) =================
+    function setupRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return null;
+
+      const rec = new SpeechRecognition();
+      rec.lang = 'en-US';
+      rec.continuous = false;
+      rec.interimResults = true;
+
+      rec.onstart = () => {
+        if (isListening) {
+          setStatus('listening', 'Live: Đang nghe...');
+          startLiveHardCapTimer();
+        }
+      };
+
+      rec.onresult = (event) => {
+        liveAbortCount = 0;
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          const text = res[0].transcript.trim();
+          if (!text) continue;
+
+          if (res.isFinal) {
+            currentInterim = '';
+            removeInterimBubble();
+            handleFinalEnglish(text);
+            resetLiveHardCapTimer();
+          } else {
+            interim += (interim ? ' ' : '') + text;
+          }
+        }
+        if (interim) {
+          currentInterim = interim;
+          renderInterimBubble(interim);
+        }
+      };
+
+      rec.onerror = (event) => {
+        const err = event.error || 'unknown';
+        if (err === 'aborted') {
+          liveAbortCount++;
+          if (liveAbortCount >= 2) {
+            appendSystemError('Safari bị lỗi "aborted" liên tiếp. Đã tự dừng để tránh nhấp nháy loa. Hãy dùng chế độ "🎙️ AI Audio".');
+            stopListening();
+          }
+          return;
+        }
+        if (err === 'no-speech') return;
+        setStatus('error', `Lỗi Live: ${err}`);
+        if (err === 'service-not-allowed' || err === 'not-allowed') {
+          appendSystemError(`Lỗi "${err}": Hãy chuyển sang chế độ "🎙️ AI Audio".`);
+          stopListening();
+        }
+      };
+
+      rec.onend = () => {
+        stopLiveHardCapTimer();
+        if (isListening && engineMode === 'live' && !isSpeakingTTS) {
+          setTimeout(() => {
+            if (isListening && engineMode === 'live' && !isSpeakingTTS) {
+              try { rec.start(); } catch (e) {}
+            }
+          }, 250);
+        }
+      };
+
+      return rec;
+    }
+
+    function startLiveHardCapTimer() {
+      stopLiveHardCapTimer();
+      chunkStartTime = Date.now();
+      hardCapTimer = setTimeout(() => {
+        if (isListening && engineMode === 'live' && currentInterim.trim()) forceCutLive();
+      }, LIVE_HARD_CAP_MS);
+
+      capCountdownInterval = setInterval(() => {
+        if (!isListening || !currentInterim.trim()) { timerLabel.textContent = ''; return; }
+        timerLabel.textContent = `${Math.floor((Date.now() - chunkStartTime) / 1000)}s / 10s`;
+      }, 500);
+    }
+
+    function resetLiveHardCapTimer() {
+      if (isListening && engineMode === 'live') startLiveHardCapTimer();
+    }
+
+    function stopLiveHardCapTimer() {
+      if (hardCapTimer) clearTimeout(hardCapTimer);
+      if (capCountdownInterval) clearInterval(capCountdownInterval);
+      hardCapTimer = null;
+      capCountdownInterval = null;
+      timerLabel.textContent = '';
+    }
+
+    function forceCutLive() {
+      const text = currentInterim.trim();
+      if (!text) return;
+      currentInterim = '';
+      removeInterimBubble();
+      handleFinalEnglish(text);
+      if (recognition) { try { recognition.stop(); } catch (e) {} }
+    }
+
     // ================= ĐIỀU KHIỂN CHUNG =================
     function startListening() {
       const apiKey = localStorage.getItem('gemini_api_key');
       if (!apiKey) { settingsModal.classList.add('open'); return; }
 
+      liveAbortCount = 0;
       isListening = true;
       micBtn.classList.add('recording');
       micBtn.innerHTML = '⏸️ Tạm dừng';
@@ -753,7 +767,6 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       } else {
         if (!recognition) recognition = setupRecognition();
         if (!recognition) {
-          appendSystemError('Safari máy này không bật Live SpeechRecognition, tự động chuyển sang AI Audio.');
           engineMode = 'ai';
           updateModeUI();
           startAiAudioMode();
@@ -770,7 +783,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       micBtn.classList.remove('recording');
       micBtn.innerHTML = '🎙️ Bắt đầu nghe';
       cutBtn.disabled = true;
-      setStatus('', 'Đã tạm dừng');
+      setStatus('', 'Đã tạm dừng (v2.1)');
       releaseWakeLock();
 
       if (recognition) { try { recognition.stop(); } catch (e) {} }
@@ -868,7 +881,6 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       window.speechSynthesis.speak(utter);
     }
 
-    // ================= UI HELPERS =================
     function setStatus(state, text) {
       statusDot.className = 'dot' + (state ? ' ' + state : '');
       statusText.textContent = text;
@@ -924,7 +936,6 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       viContainer.scrollTop = viContainer.scrollHeight;
     }
 
-    // ================= EVENTS =================
     micBtn.addEventListener('click', () => {
       if (isListening) stopListening();
       else startListening();
