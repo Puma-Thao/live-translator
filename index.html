@@ -39,7 +39,6 @@
       flex-direction: column;
     }
 
-    /* Header / Status Bar */
     .topbar {
       display: flex;
       align-items: center;
@@ -58,6 +57,13 @@
       font-size: 13px;
       font-weight: 600;
       min-width: 0;
+      flex: 1;
+    }
+
+    #statusText {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .dot {
@@ -77,6 +83,11 @@
     .dot.translating {
       background: var(--warn);
       box-shadow: 0 0 8px var(--warn);
+    }
+
+    .dot.error {
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
     }
 
     @keyframes pulse {
@@ -109,7 +120,6 @@
       color: var(--accent);
     }
 
-    /* Split Screen Panes */
     .panes {
       flex: 1;
       display: flex;
@@ -172,6 +182,13 @@
       font-style: italic;
     }
 
+    .msg.sys-err {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      font-size: 14px;
+    }
+
     .msg.vi-item {
       color: #ffffff;
       border-left: 3px solid var(--border);
@@ -199,7 +216,6 @@
       line-height: 1.5;
     }
 
-    /* Bottom Thumb Controls */
     .bottom-bar {
       display: grid;
       grid-template-columns: 1.2fr 1fr;
@@ -250,7 +266,6 @@
       cursor: not-allowed;
     }
 
-    /* Settings Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -310,7 +325,6 @@
 </head>
 <body>
 
-  <!-- Top Bar -->
   <div class="topbar">
     <div class="status-wrap">
       <span id="statusDot" class="dot"></span>
@@ -324,7 +338,6 @@
     </div>
   </div>
 
-  <!-- 2-Pane Bilingual Display -->
   <div class="panes">
     <div class="pane pane-en">
       <div class="pane-header">
@@ -347,13 +360,11 @@
     </div>
   </div>
 
-  <!-- Bottom Action Bar -->
   <div class="bottom-bar">
     <button id="micBtn" class="main-btn btn-mic">🎙️ Bắt đầu nghe</button>
     <button id="cutBtn" class="main-btn btn-cut" disabled>⚡ Dịch ngay</button>
   </div>
 
-  <!-- Settings Modal -->
   <div id="settingsModal" class="modal-backdrop">
     <div class="modal">
       <h2>Cài đặt API & Model</h2>
@@ -377,9 +388,8 @@
   </div>
 
   <script>
-    // ====== State & Config ======
     const SPEEDS = [1.0, 1.25, 1.4];
-    const HARD_CAP_MS = 10000; // Tự động ngắt dịch sau 10s nếu người nói không ngừng
+    const HARD_CAP_MS = 10000;
     const SYSTEM_PROMPT = `Bạn là phiên dịch viên cabin chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
 Nhiệm vụ: Dịch đoạn tiếng Anh [CẦN DỊCH] sang tiếng Việt tự nhiên, ngắn gọn, rõ ý để đọc nhanh qua tai nghe.
 Quy tắc:
@@ -389,7 +399,7 @@ Quy tắc:
 
     let isListening = false;
     let isMuted = false;
-    let speedIndex = 1; // Mặc định 1.25x
+    let speedIndex = 1;
     let recognition = null;
     let wakeLock = null;
     let hardCapTimer = null;
@@ -397,11 +407,10 @@ Quy tắc:
     let chunkStartTime = 0;
 
     let currentInterim = '';
-    let transcriptHistory = []; // [{ time, en, vi }]
+    let transcriptHistory = [];
     let latestRequestId = 0;
     let viVoice = null;
 
-    // ====== DOM Elements ======
     const statusDot = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
     const timerLabel = document.getElementById('timerLabel');
@@ -420,7 +429,6 @@ Quy tắc:
     const closeModalBtn = document.getElementById('closeModalBtn');
     const saveSettingsBtn = document.getElementById('saveSettingsBtn');
 
-    // ====== Init ======
     function init() {
       apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
       const savedModel = localStorage.getItem('gemini_model');
@@ -442,14 +450,11 @@ Quy tắc:
       viVoice = voices.find(v => v.lang.toLowerCase().includes('vi')) || null;
     }
 
-    // ====== Wake Lock (Chống tắt màn hình iPhone) ======
     async function requestWakeLock() {
       if (!('wakeLock' in navigator)) return;
       try {
         wakeLock = await navigator.wakeLock.request('screen');
-      } catch (err) {
-        console.warn('WakeLock error:', err);
-      }
+      } catch (err) {}
     }
 
     function releaseWakeLock() {
@@ -465,11 +470,19 @@ Quy tắc:
       }
     });
 
-    // ====== Speech Recognition (iOS Safari) ======
+    function appendSystemError(msg) {
+      clearEmptyHints();
+      const el = document.createElement('div');
+      el.className = 'msg sys-err';
+      el.textContent = msg;
+      enContainer.appendChild(el);
+      enContainer.scrollTop = enContainer.scrollHeight;
+    }
+
     function setupRecognition() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
-        alert('Trình duyệt này không hỗ trợ nhận diện giọng nói. Vui lòng dùng Safari trên iPhone.');
+        appendSystemError('Trình duyệt không hỗ trợ SpeechRecognition. Hãy mở bằng Safari trên iPhone.');
         return null;
       }
 
@@ -479,8 +492,20 @@ Quy tắc:
       rec.interimResults = true;
 
       rec.onstart = () => {
-        setStatus('listening', 'Đang nghe...');
+        setStatus('listening', 'Đã bật mic, chờ âm thanh...');
         startHardCapTimer();
+      };
+
+      rec.onaudiostart = () => {
+        if (isListening) setStatus('listening', 'Mic đang mở...');
+      };
+
+      rec.onsoundstart = () => {
+        if (isListening) setStatus('listening', 'Đang có âm thanh...');
+      };
+
+      rec.onspeechstart = () => {
+        if (isListening) setStatus('listening', 'Đang bắt giọng nói...');
       };
 
       rec.onresult = (event) => {
@@ -507,31 +532,38 @@ Quy tắc:
       };
 
       rec.onerror = (event) => {
-        console.warn('Speech error:', event.error);
-        if (event.error === 'not-allowed') {
+        const err = event.error || 'unknown';
+        setStatus('error', `Lỗi mic: ${err}`);
+
+        if (err === 'service-not-allowed') {
+          appendSystemError('Lỗi "service-not-allowed": Hãy vào Cài đặt iPhone → Cài đặt chung → Bàn phím → Bật "Đọc chính tả" (Enable Dictation).');
           stopListening();
-          alert('Chưa cấp quyền Micro cho Safari.');
+        } else if (err === 'not-allowed') {
+          appendSystemError('Lỗi "not-allowed": Safari chưa được cấp quyền Micro.');
+          stopListening();
+        } else if (err === 'network') {
+          appendSystemError('Lỗi "network": Không kết nối được dịch vụ nhận diện giọng nói của Apple.');
+        } else if (err !== 'no-speech' && err !== 'aborted') {
+          appendSystemError(`Lỗi nhận diện giọng nói: ${err}`);
         }
       };
 
       rec.onend = () => {
         stopHardCapTimer();
         if (isListening) {
-          // Tự động khởi động lại mic nếu iOS tự ngắt sau TTS hoặc hết phiên
           setTimeout(() => {
             if (isListening) {
               try {
                 rec.start();
               } catch (e) {}
             }
-          }, 150);
+          }, 250);
         }
       };
 
       return rec;
     }
 
-    // ====== Hard-Cap Timer & Manual Cut ======
     function startHardCapTimer() {
       stopHardCapTimer();
       chunkStartTime = Date.now();
@@ -569,13 +601,11 @@ Quy tắc:
       currentInterim = '';
       removeInterimBubble();
       handleFinalEnglish(text);
-      // Dừng nhẹ recognition để xóa bộ đệm interim cũ và tự restart qua onend
       if (recognition) {
         try { recognition.stop(); } catch (e) {}
       }
     }
 
-    // ====== Start / Stop Controls ======
     function startListening() {
       const apiKey = localStorage.getItem('gemini_api_key');
       if (!apiKey) {
@@ -583,10 +613,9 @@ Quy tắc:
         return;
       }
 
-      // Unlock iOS SpeechSynthesis trong user gesture
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
-        const unlock = new SpeechSynthesisUtterance('');
+        const unlock = new SpeechSynthesisUtterance(' ');
         unlock.volume = 0;
         window.speechSynthesis.speak(unlock);
       }
@@ -600,10 +629,17 @@ Quy tắc:
       cutBtn.disabled = false;
       clearEmptyHints();
       requestWakeLock();
+      setStatus('listening', 'Đang khởi động mic...');
 
-      try {
-        recognition.start();
-      } catch (e) {}
+      // Tránh xung đột Audio Session với speechSynthesis trên iOS Safari
+      setTimeout(() => {
+        if (!isListening) return;
+        try {
+          recognition.start();
+        } catch (e) {
+          appendSystemError(`Không thể bật mic: ${e.message}`);
+        }
+      }, 250);
     }
 
     function stopListening() {
@@ -623,7 +659,6 @@ Quy tắc:
       }
     }
 
-    // ====== Translation & Audio Playback (Drop-Old, Keep-Latest) ======
     async function handleFinalEnglish(enText) {
       const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       appendEnBubble(timeStr, enText);
@@ -642,7 +677,6 @@ Quy tắc:
         transcriptHistory[entryIndex].vi = viText;
         viBubble.querySelector('.vi-text').textContent = viText;
 
-        // Chỉ đọc nếu đây là bản dịch mới nhất, bỏ qua câu cũ bị trễ mạng
         if (reqId === latestRequestId) {
           highlightLatestVi(viBubble);
           speakVietnamese(viText);
@@ -688,7 +722,6 @@ Quy tắc:
 
     function speakVietnamese(text) {
       if (isMuted || !('speechSynthesis' in window) || !text) return;
-      // Hủy câu cũ đang đọc dở để nhảy thẳng sang câu mới nhất
       window.speechSynthesis.cancel();
 
       const utter = new SpeechSynthesisUtterance(text);
@@ -698,7 +731,6 @@ Quy tắc:
       window.speechSynthesis.speak(utter);
     }
 
-    // ====== UI Helpers ======
     function setStatus(state, text) {
       statusDot.className = 'dot' + (state ? ' ' + state : '');
       statusText.textContent = text;
@@ -754,7 +786,6 @@ Quy tắc:
       viContainer.scrollTop = viContainer.scrollHeight;
     }
 
-    // ====== Event Listeners ======
     micBtn.addEventListener('click', () => {
       if (isListening) stopListening();
       else startListening();
