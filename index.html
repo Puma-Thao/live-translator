@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Phiên Dịch Live EN → VI (v2.3)</title>
+  <title>Phiên Dịch Live EN → VI (v2.4)</title>
   <style>
     :root {
       --bg: #000000;
@@ -334,7 +334,7 @@
   <div class="topbar">
     <div class="status-wrap">
       <span id="statusDot" class="dot"></span>
-      <span id="statusText">Sẵn sàng (v2.3)</span>
+      <span id="statusText">Sẵn sàng (v2.4)</span>
     </div>
     <div class="top-actions">
       <button id="modeBtn" class="chip-btn ai-mode" title="Chuyển chế độ thu âm">🎙️ AI Audio</button>
@@ -348,11 +348,11 @@
   <div class="panes">
     <div class="pane pane-en">
       <div class="pane-header">
-        <span>English (v2.3)</span>
+        <span>English (v2.4)</span>
         <span id="timerLabel"></span>
       </div>
       <div id="enContainer" class="scroll-area">
-        <div class="empty-hint">Đang ở chế độ <b>🎙️ AI Audio</b>.<br/>Khi bấm <b>Bắt đầu nghe</b>, tai nghe sẽ báo khẽ <i>"Bắt đầu"</i> để xác nhận kết nối âm thanh.</div>
+        <div class="empty-hint">Chế độ <b>🎙️ AI Audio</b> (nhịp 8s, tự hồi phục mic nếu iOS ngắt).<br/>Bấm <b>Bắt đầu nghe</b> để chạy.</div>
       </div>
     </div>
 
@@ -396,7 +396,7 @@
   <script>
     const SPEEDS = [1.0, 1.25, 1.4];
     const LIVE_HARD_CAP_MS = 10000;
-    const AI_CHUNK_MS = 6000;
+    const AI_CHUNK_MS = 8000;
 
     const SYSTEM_PROMPT_TEXT = `Bạn là phiên dịch viên cabin chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
 Nhiệm vụ: Dịch đoạn tiếng Anh [CẦN DỊCH] sang tiếng Việt tự nhiên, ngắn gọn, rõ ý để đọc nhanh qua tai nghe.
@@ -406,8 +406,8 @@ Quy tắc:
 - CHỈ trả về duy nhất câu tiếng Việt đã dịch. Không giải thích.`;
 
     const SYSTEM_PROMPT_AUDIO = `Bạn là phiên dịch viên cabin chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
-Hãy nghe đoạn audio tiếng Anh đính kèm, chép lại chính xác tiếng Anh và dịch sang tiếng Việt tự nhiên, ngắn gọn.
-Nếu đoạn audio chỉ có tiếng ồn, tiếng thở hoặc im lặng, trả về JSON rỗng {"en":"","vi":""}.
+Hãy nghe kỹ toàn bộ đoạn audio tiếng Anh đính kèm (kể cả câu nói nhanh hoặc ngắn), chép lại đầy đủ tiếng Anh và dịch sang tiếng Việt tự nhiên, ngắn gọn.
+Chỉ trả về JSON rỗng {"en":"","vi":""} nếu hoàn toàn là im lặng hoặc tạp âm không có tiếng người.
 Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc markdown).`;
 
     let engineMode = localStorage.getItem('engine_mode') || 'ai';
@@ -424,6 +424,8 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
     let aiLoopTimer = null;
     let aiCountdownInterval = null;
     let aiChunkStart = 0;
+    let lastChunkKB = '';
+    let isRestartingStream = false;
 
     let wakeLock = null;
     let hardCapTimer = null;
@@ -528,9 +530,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
           body: JSON.stringify(payload)
         });
 
-        if (res.ok) {
-          return await res.json();
-        }
+        if (res.ok) return await res.json();
 
         const errData = await res.json().catch(() => ({}));
         const msg = errData?.error?.message || `HTTP ${res.status}`;
@@ -544,11 +544,20 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       throw lastErr;
     }
 
+    // ================= CHẾ ĐỘ 1: AI AUDIO (Tự hồi phục khi iOS ngắt mic) =================
+    async function acquireMicStream() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+    }
+
     async function startAiAudioMode() {
       try {
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-        });
+        await acquireMicStream();
       } catch (err) {
         appendSystemError(`Không mở được Micro: ${err.message}`);
         stopListening();
@@ -557,8 +566,27 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       recordNextAiChunk();
     }
 
+    async function recoverAiStream() {
+      if (isRestartingStream || !isListening || engineMode !== 'ai') return;
+      isRestartingStream = true;
+      setStatus('translating', 'Đang nối lại mic...');
+      try {
+        await acquireMicStream();
+        recordNextAiChunk();
+      } catch (e) {
+        appendSystemError(`Mất kết nối mic: ${e.message}`);
+      } finally {
+        isRestartingStream = false;
+      }
+    }
+
     function recordNextAiChunk() {
-      if (!isListening || engineMode !== 'ai' || !mediaStream) return;
+      if (!isListening || engineMode !== 'ai') return;
+      const track = mediaStream?.getAudioTracks()?.[0];
+      if (!track || track.readyState === 'ended' || track.muted) {
+        recoverAiStream();
+        return;
+      }
 
       const mimeType = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm';
       audioChunks = [];
@@ -570,12 +598,21 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
 
       mediaRecorder.onstop = () => {
         const blob = new Blob(audioChunks, { type: mimeType });
+        const kb = Math.round(blob.size / 1024);
+        lastChunkKB = `${kb}KB`;
+
+        if (blob.size <= 1500) {
+          // iOS vừa ngắt luồng mic (thường sau khi đọc TTS) -> tự nối lại mic ngay
+          if (isListening && engineMode === 'ai') {
+            recoverAiStream();
+          }
+          return;
+        }
+
         if (isListening && engineMode === 'ai') {
           recordNextAiChunk();
         }
-        if (blob.size > 1500) {
-          processAiAudioBlob(blob, mimeType);
-        }
+        processAiAudioBlob(blob, mimeType);
       };
 
       mediaRecorder.start();
@@ -590,7 +627,8 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
 
       aiCountdownInterval = setInterval(() => {
         if (!isListening || engineMode !== 'ai') { timerLabel.textContent = ''; return; }
-        timerLabel.textContent = `${Math.floor((Date.now() - aiChunkStart) / 1000)}s / 6s`;
+        const sec = Math.floor((Date.now() - aiChunkStart) / 1000);
+        timerLabel.textContent = lastChunkKB ? `${sec}s/8s • ${lastChunkKB}` : `${sec}s/8s`;
       }, 500);
     }
 
@@ -606,6 +644,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       clearTimeout(aiLoopTimer);
       clearInterval(aiCountdownInterval);
       timerLabel.textContent = '';
+      lastChunkKB = '';
       if (mediaRecorder && mediaRecorder.state === 'recording') {
         try { mediaRecorder.stop(); } catch (e) {}
       }
@@ -666,6 +705,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       });
     }
 
+    // ================= CHẾ ĐỘ 2: LIVE SAFARI =================
     function setupRecognition() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) return null;
@@ -767,6 +807,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       if (recognition) { try { recognition.stop(); } catch (e) {} }
     }
 
+    // ================= ĐIỀU KHIỂN CHUNG =================
     function startListening() {
       const apiKey = localStorage.getItem('gemini_api_key');
       if (!apiKey) { settingsModal.classList.add('open'); return; }
@@ -812,7 +853,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       micBtn.classList.remove('recording');
       micBtn.innerHTML = '🎙️ Bắt đầu nghe';
       cutBtn.disabled = true;
-      setStatus('', 'Đã tạm dừng (v2.3)');
+      setStatus('', 'Đã tạm dừng (v2.4)');
       releaseWakeLock();
 
       if (recognition) { try { recognition.stop(); } catch (e) {} }
