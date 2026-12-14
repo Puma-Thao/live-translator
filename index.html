@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Phiên Dịch Live EN → VI (v2.5)</title>
+  <title>Phiên Dịch Song Ngữ EN → VI (v3.0)</title>
   <style>
     :root {
       --bg: #000000;
@@ -15,7 +15,7 @@
       --text: #f3f4f6;
       --muted: #9ca3af;
       --accent: #10b981;
-      --accent-dim: rgba(16, 185, 129, 0.15);
+      --accent-dim: rgba(16, 185, 129, 0.14);
       --blue: #3b82f6;
       --warn: #f59e0b;
       --danger: #ef4444;
@@ -47,13 +47,13 @@
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       flex-shrink: 0;
-      gap: 6px;
+      gap: 8px;
     }
 
     .status-wrap {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       font-size: 12px;
       font-weight: 600;
       min-width: 0;
@@ -85,20 +85,33 @@
       box-shadow: 0 0 8px var(--warn);
     }
 
-    .dot.error {
-      background: var(--danger);
-      box-shadow: 0 0 8px var(--danger);
-    }
-
     @keyframes pulse {
       0%, 100% { opacity: 1; transform: scale(1); }
       50% { opacity: 0.45; transform: scale(0.85); }
     }
 
+    /* Live Mic Volume Meter */
+    .meter-wrap {
+      width: 44px;
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.08s linear;
+    }
+
     .top-actions {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       flex-shrink: 0;
     }
 
@@ -107,7 +120,7 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 6px 8px;
+      padding: 6px 9px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
@@ -118,12 +131,6 @@
       background: var(--accent-dim);
       border-color: var(--accent);
       color: var(--accent);
-    }
-
-    .chip-btn.ai-mode {
-      background: rgba(59, 130, 246, 0.18);
-      border-color: var(--blue);
-      color: #93c5fd;
     }
 
     .panes {
@@ -164,12 +171,12 @@
       -webkit-overflow-scrolling: touch;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       padding-bottom: 8px;
     }
 
     .msg {
-      font-size: 17px;
+      font-size: 16.5px;
       line-height: 1.45;
       padding: 8px 10px;
       border-radius: 8px;
@@ -177,22 +184,16 @@
       word-wrap: break-word;
     }
 
+    .msg.pending {
+      color: var(--muted);
+      font-style: italic;
+      border: 1px dashed var(--border);
+      background: transparent;
+      font-size: 14px;
+    }
+
     .msg.en-final {
       color: #e5e7eb;
-    }
-
-    .msg.en-interim {
-      color: var(--muted);
-      background: transparent;
-      border: 1px dashed var(--border);
-      font-style: italic;
-    }
-
-    .msg.sys-err {
-      color: #fca5a5;
-      background: rgba(239, 68, 68, 0.12);
-      border: 1px solid rgba(239, 68, 68, 0.4);
-      font-size: 13px;
     }
 
     .msg.vi-item {
@@ -206,10 +207,17 @@
       font-weight: 500;
     }
 
+    .msg.sys-err {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      font-size: 13px;
+    }
+
     .msg-time {
       font-size: 11px;
       color: var(--muted);
-      margin-bottom: 3px;
+      margin-bottom: 2px;
       display: block;
     }
 
@@ -224,7 +232,7 @@
 
     .bottom-bar {
       display: grid;
-      grid-template-columns: 1.2fr 1fr;
+      grid-template-columns: 1.25fr 1fr;
       gap: 10px;
       padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
       background: var(--surface);
@@ -311,7 +319,7 @@
       margin-bottom: 6px;
     }
 
-    .field input, .field select {
+    .field input {
       width: 100%;
       padding: 10px 12px;
       border-radius: 8px;
@@ -334,12 +342,13 @@
   <div class="topbar">
     <div class="status-wrap">
       <span id="statusDot" class="dot"></span>
-      <span id="statusText">Sẵn sàng (v2.5)</span>
+      <span id="statusText">Sẵn sàng (v3.0)</span>
+    </div>
+    <div class="meter-wrap" title="Mức âm lượng mic">
+      <div id="meterFill" class="meter-fill"></div>
     </div>
     <div class="top-actions">
-      <button id="modeBtn" class="chip-btn ai-mode" title="Chuyển chế độ thu âm">🎙️ AI Audio</button>
-      <button id="speedBtn" class="chip-btn" title="Tốc độ đọc">1.25x</button>
-      <button id="muteBtn" class="chip-btn active" title="Bật/Tắt đọc loa/tai nghe">🔊</button>
+      <button id="copyBtn" class="chip-btn" title="Copy toàn bộ biên bản">📋 Copy</button>
       <button id="clearBtn" class="chip-btn" title="Xóa màn hình">🗑️</button>
       <button id="settingsBtn" class="chip-btn" title="Cài đặt">⚙️</button>
     </div>
@@ -348,21 +357,21 @@
   <div class="panes">
     <div class="pane pane-en">
       <div class="pane-header">
-        <span>English (v2.5)</span>
+        <span>English (Thu liên tục v3.0)</span>
         <span id="timerLabel"></span>
       </div>
       <div id="enContainer" class="scroll-area">
-        <div class="empty-hint">Chế độ <b>🎙️ AI Audio</b> (nhịp 8s, tự hồi phục mic nếu iOS ngắt).<br/>Bấm <b>Bắt đầu nghe</b> để chạy.</div>
+        <div class="empty-hint">Bấm <b>Bắt đầu nghe</b>.<br/>App thu âm liên tục không ngắt quãng và tự cắt dịch theo khoảng nghỉ (hoặc tối đa 10 giây).</div>
       </div>
     </div>
 
     <div class="pane pane-vi">
       <div class="pane-header">
-        <span>Tiếng Việt (Đọc câu mới nhất)</span>
-        <span id="countLabel">0 câu</span>
+        <span>Tiếng Việt (Song song)</span>
+        <span id="countLabel">0 đoạn</span>
       </div>
       <div id="viContainer" class="scroll-area">
-        <div class="empty-hint">Bản dịch sẽ hiện tại đây và phát qua tai nghe Bluetooth (hoặc loa iPhone).</div>
+        <div class="empty-hint">Bản dịch đầy đủ sẽ hiển thị tại đây theo đúng thứ tự thời gian.</div>
       </div>
     </div>
   </div>
@@ -374,16 +383,10 @@
 
   <div id="settingsModal" class="modal-backdrop">
     <div class="modal">
-      <h2>Cài đặt API & Model</h2>
+      <h2>Cài đặt Gemini API</h2>
       <div class="field">
-        <label for="apiKeyInput">Gemini API Key (lưu trên máy này)</label>
+        <label for="apiKeyInput">Gemini API Key (lưu cục bộ trên máy này)</label>
         <input id="apiKeyInput" type="password" placeholder="AIzaSy..." autocomplete="off" />
-      </div>
-      <div class="field">
-        <label for="modelSelect">Model Gemini</label>
-        <select id="modelSelect">
-          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Chuẩn mới - Nhanh & Ổn định)</option>
-        </select>
       </div>
       <div class="modal-actions">
         <button id="closeModalBtn" class="chip-btn">Đóng</button>
@@ -393,99 +396,61 @@
   </div>
 
   <script>
-    const SPEEDS = [1.0, 1.25, 1.4];
-    const LIVE_HARD_CAP_MS = 10000;
-    const AI_CHUNK_MS = 8000;
-    const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+    const MODEL = 'gemini-3.5-flash-lite';
+    const TARGET_SAMPLE_RATE = 16000;
+    const MIN_CHUNK_SEC = 4.0;   // Tối thiểu 4s mới cắt khi thấy khoảng lặng
+    const MAX_CHUNK_SEC = 10.0;  // Tối đa 10s cắt 1 nhịp nếu nói liên tục
+    const SILENCE_RMS = 0.014;   // Ngưỡng im lặng để nhận biết điểm ngắt câu
+    const SILENCE_HOLD_MS = 600; // Im lặng 0.6s là cắt câu
 
-    const SYSTEM_PROMPT_TEXT = `Bạn là phiên dịch viên cabin chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
-Nhiệm vụ: Dịch đoạn tiếng Anh [CẦN DỊCH] sang tiếng Việt tự nhiên, ngắn gọn, rõ ý để đọc nhanh qua tai nghe.
+    const SYSTEM_PROMPT = `Bạn là phiên dịch viên chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
+Nhiệm vụ: Nghe thật kỹ TOÀN BỘ đoạn audio tiếng Anh đính kèm, KHÔNG ĐƯỢC BỎ SÓT TỪ NÀO, chép lại đầy đủ từng câu tiếng Anh và dịch sát nghĩa, tự nhiên sang tiếng Việt.
 Quy tắc:
-- Tham khảo [NGỮ CẢNH TRƯỚC] để nối mạch ý nếu câu bị cắt giữa chừng, KHÔNG dịch lại phần ngữ cảnh.
+- Nếu có [NGỮ CẢNH TRƯỚC], chỉ dùng để hiểu mạch ý (không chép lại hay dịch lại phần ngữ cảnh đó).
 - Giữ nguyên hoặc dịch chuẩn các thuật ngữ sản xuất/IE (BOM, routing, lead time, takt time, CNC, QC, dowel, tenon, veneer, line).
-- CHỈ trả về duy nhất câu tiếng Việt đã dịch. Không giải thích.`;
+- Chỉ trả về {"en":"","vi":""} nếu đoạn audio hoàn toàn im lặng hoặc chỉ có tiếng ồn không có tiếng người nói.
+- Trả về DUY NHẤT JSON hợp lệ: {"en": "...", "vi": "..."} (không bọc markdown).`;
 
-    const SYSTEM_PROMPT_AUDIO = `Bạn là phiên dịch viên cabin chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
-Hãy nghe kỹ toàn bộ đoạn audio tiếng Anh đính kèm (kể cả câu nói nhanh hoặc ngắn), chép lại đầy đủ tiếng Anh và dịch sang tiếng Việt tự nhiên, ngắn gọn.
-Chỉ trả về JSON rỗng {"en":"","vi":""} nếu hoàn toàn là im lặng hoặc tạp âm không có tiếng người.
-Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc markdown).`;
-
-    let engineMode = localStorage.getItem('engine_mode') || 'ai';
     let isListening = false;
-    let isMuted = false;
-    let isSpeakingTTS = false;
-    let speedIndex = 1;
-    let liveAbortCount = 0;
-
-    let recognition = null;
+    let audioCtx = null;
     let mediaStream = null;
-    let mediaRecorder = null;
-    let audioChunks = [];
-    let aiLoopTimer = null;
-    let aiCountdownInterval = null;
-    let aiChunkStart = 0;
-    let lastChunkKB = '';
-    let isRestartingStream = false;
-
+    let sourceNode = null;
+    let processorNode = null;
+    let muteGainNode = null;
     let wakeLock = null;
-    let hardCapTimer = null;
-    let capCountdownInterval = null;
-    let chunkStartTime = 0;
 
-    let currentInterim = '';
-    let transcriptHistory = [];
-    let chunkCounter = 0;
-    let lastSpokenSeq = 0;
-    let viVoice = null;
+    let pcmChunks = [];
+    let pcmTotalSamples = 0;
+    let inputSampleRate = 48000;
+    let chunkStartTime = 0;
+    let silenceStartTime = 0;
+    let hasSpeechInChunk = false;
+    let timerInterval = null;
+
+    let transcriptHistory = []; // [{ id, time, en, vi }]
+    let pendingCount = 0;
+    let segmentSeq = 0;
 
     const statusDot = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
+    const meterFill = document.getElementById('meterFill');
     const timerLabel = document.getElementById('timerLabel');
     const countLabel = document.getElementById('countLabel');
     const enContainer = document.getElementById('enContainer');
     const viContainer = document.getElementById('viContainer');
     const micBtn = document.getElementById('micBtn');
     const cutBtn = document.getElementById('cutBtn');
-    const modeBtn = document.getElementById('modeBtn');
-    const speedBtn = document.getElementById('speedBtn');
-    const muteBtn = document.getElementById('muteBtn');
+    const copyBtn = document.getElementById('copyBtn');
     const clearBtn = document.getElementById('clearBtn');
     const settingsBtn = document.getElementById('settingsBtn');
     const settingsModal = document.getElementById('settingsModal');
     const apiKeyInput = document.getElementById('apiKeyInput');
-    const modelSelect = document.getElementById('modelSelect');
     const closeModalBtn = document.getElementById('closeModalBtn');
     const saveSettingsBtn = document.getElementById('saveSettingsBtn');
 
     function init() {
       apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
-      localStorage.setItem('gemini_model', DEFAULT_MODEL);
-      modelSelect.value = DEFAULT_MODEL;
-      updateModeUI();
-
-      loadVietnameseVoice();
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.onvoiceschanged = loadVietnameseVoice;
-      }
-      if (!apiKeyInput.value) {
-        settingsModal.classList.add('open');
-      }
-    }
-
-    function updateModeUI() {
-      if (engineMode === 'ai') {
-        modeBtn.textContent = '🎙️ AI Audio';
-        modeBtn.classList.add('ai-mode');
-      } else {
-        modeBtn.textContent = '⚡ Live';
-        modeBtn.classList.remove('ai-mode');
-      }
-    }
-
-    function loadVietnameseVoice() {
-      if (!('speechSynthesis' in window)) return;
-      const voices = window.speechSynthesis.getVoices();
-      viVoice = voices.find(v => v.lang.toLowerCase().includes('vi')) || null;
+      if (!apiKeyInput.value) settingsModal.classList.add('open');
     }
 
     async function requestWakeLock() {
@@ -501,19 +466,283 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       if (document.visibilityState === 'visible' && isListening) requestWakeLock();
     });
 
-    function appendSystemError(msg) {
-      clearEmptyHints();
-      const el = document.createElement('div');
-      el.className = 'msg sys-err';
-      el.textContent = msg;
-      enContainer.appendChild(el);
-      enContainer.scrollTop = enContainer.scrollHeight;
+    // ================= THU ÂM LIÊN TỤC ZERO-GAP (AudioContext -> WAV 16kHz) =================
+    async function startListening() {
+      const apiKey = localStorage.getItem('gemini_api_key');
+      if (!apiKey) { settingsModal.classList.add('open'); return; }
+
+      try {
+        // Tắt echoCancellation để iPhone không bóp nhỏ tiếng từ xa hoặc từ loa thiết bị khác
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: true
+          }
+        });
+
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        inputSampleRate = audioCtx.sampleRate;
+
+        sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+        processorNode = audioCtx.createScriptProcessor(4096, 1, 1);
+        muteGainNode = audioCtx.createGain();
+        muteGainNode.gain.value = 0;
+
+        pcmChunks = [];
+        pcmTotalSamples = 0;
+        chunkStartTime = Date.now();
+        silenceStartTime = 0;
+        hasSpeechInChunk = false;
+
+        processorNode.onaudioprocess = (e) => {
+          if (!isListening) return;
+          const input = e.inputBuffer.getChannelData(0);
+          const copy = new Float32Array(input.length);
+          copy.set(input);
+          pcmChunks.push(copy);
+          pcmTotalSamples += copy.length;
+
+          // Tính mức âm lượng RMS cho thanh sóng âm & nhận biết khoảng lặng
+          let sumSq = 0;
+          for (let i = 0; i < copy.length; i++) sumSq += copy[i] * copy[i];
+          const rms = Math.sqrt(sumSq / copy.length);
+          const pct = Math.min(100, Math.round(rms * 450));
+          meterFill.style.width = `${pct}%`;
+
+          const now = Date.now();
+          const elapsedSec = pcmTotalSamples / inputSampleRate;
+
+          if (rms >= SILENCE_RMS) {
+            hasSpeechInChunk = true;
+            silenceStartTime = 0;
+          } else {
+            if (!silenceStartTime) silenceStartTime = now;
+          }
+
+          // Cắt thông minh: nếu đã thu >= 4s và có tiếng người + vừa ngắt nghỉ 0.6s -> cắt ngay
+          if (elapsedSec >= MIN_CHUNK_SEC && hasSpeechInChunk && silenceStartTime && (now - silenceStartTime >= SILENCE_HOLD_MS)) {
+            flushCurrentChunk();
+          } else if (elapsedSec >= MAX_CHUNK_SEC) {
+            // Hết 10s -> ép cắt (nhưng mic vẫn chạy liên tục không mất 1ms nào)
+            flushCurrentChunk();
+          }
+        };
+
+        sourceNode.connect(processorNode);
+        processorNode.connect(muteGainNode);
+        muteGainNode.connect(audioCtx.destination);
+
+        isListening = true;
+        micBtn.classList.add('recording');
+        micBtn.innerHTML = '⏸️ Tạm dừng';
+        cutBtn.disabled = false;
+        clearEmptyHints();
+        requestWakeLock();
+        updateStatusUI();
+
+        timerInterval = setInterval(() => {
+          if (!isListening) return;
+          const sec = Math.floor(pcmTotalSamples / inputSampleRate);
+          timerLabel.textContent = `${sec}s / ${MAX_CHUNK_SEC}s`;
+        }, 300);
+
+      } catch (err) {
+        appendSystemError(`Không mở được Micro: ${err.message}`);
+        stopListening();
+      }
     }
 
-    // ================= GỌI GEMINI 3.5 FLASH LITE + TỰ THỬ LẠI KHI QUÁ TẢI =================
-    async function fetchGeminiWithRetry(payload, maxRetries = 2) {
+    function stopListening() {
+      // Dịch nốt đoạn âm thanh còn lại nếu có (> 1 giây)
+      if (isListening && (pcmTotalSamples / inputSampleRate) > 1.0 && hasSpeechInChunk) {
+        flushCurrentChunk();
+      }
+
+      isListening = false;
+      clearInterval(timerInterval);
+      timerLabel.textContent = '';
+      meterFill.style.width = '0%';
+
+      if (processorNode) { processorNode.disconnect(); processorNode = null; }
+      if (sourceNode) { sourceNode.disconnect(); sourceNode = null; }
+      if (muteGainNode) { muteGainNode.disconnect(); muteGainNode = null; }
+      if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+      if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+
+      micBtn.classList.remove('recording');
+      micBtn.innerHTML = '🎙️ Bắt đầu nghe';
+      cutBtn.disabled = true;
+      releaseWakeLock();
+      updateStatusUI();
+    }
+
+    function flushCurrentChunk() {
+      if (pcmTotalSamples === 0) return;
+
+      const chunksToProcess = pcmChunks;
+      const totalSamples = pcmTotalSamples;
+      const hadSpeech = hasSpeechInChunk;
+
+      // Reset buffer ngay lập tức để nhận mẫu mới mà không dừng mic
+      pcmChunks = [];
+      pcmTotalSamples = 0;
+      chunkStartTime = Date.now();
+      silenceStartTime = 0;
+      hasSpeechInChunk = false;
+
+      // Bỏ qua nếu toàn bộ đoạn chỉ là im lặng tuyệt đối
+      if (!hadSpeech || (totalSamples / inputSampleRate) < 0.8) return;
+
+      const wavBlob = encodeWav16k(chunksToProcess, totalSamples, inputSampleRate);
+      sendAudioChunk(wavBlob);
+    }
+
+    // ================= MÃ HÓA PCM SANG WAV 16kHz MONO =================
+    function encodeWav16k(chunks, totalLen, srcRate) {
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.length;
+      }
+
+      // Downsample về 16kHz để file siêu nhẹ và gửi cực nhanh
+      const ratio = srcRate / TARGET_SAMPLE_RATE;
+      const newLen = Math.floor(merged.length / ratio);
+      const downsampled = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        downsampled[i] = merged[Math.floor(i * ratio)];
+      }
+
+      const buffer = new ArrayBuffer(44 + newLen * 2);
+      const view = new DataView(buffer);
+
+      const writeStr = (off, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+      };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + newLen * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true); // PCM
+      view.setUint16(22, 1, true); // Mono
+      view.setUint32(24, TARGET_SAMPLE_RATE, true);
+      view.setUint32(28, TARGET_SAMPLE_RATE * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, newLen * 2, true);
+
+      let pos = 44;
+      for (let i = 0; i < newLen; i++) {
+        const s = Math.max(-1, Math.min(1, downsampled[i]));
+        view.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        pos += 2;
+      }
+
+      return new Blob([buffer], { type: 'audio/wav' });
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result.split(',')[1]);
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    // ================= GỬI GEMINI & GIỮ ĐÚNG THỨ TỰ =================
+    async function sendAudioChunk(wavBlob) {
+      const seq = ++segmentSeq;
+      const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      // Tạo sẵn khung chờ theo đúng thứ tự thời gian
+      const enEl = createPlaceholderBubble(enContainer, timeStr, `Đang nghe đoạn #${seq}...`);
+      const viEl = createPlaceholderBubble(viContainer, timeStr, `Đang dịch đoạn #${seq}...`);
+
+      const entry = { id: seq, time: timeStr, en: '', vi: '' };
+      transcriptHistory.push(entry);
+
+      pendingCount++;
+      updateStatusUI();
+
+      try {
+        const base64 = await blobToBase64(wavBlob);
+        const prevEn = transcriptHistory
+          .filter(x => x.id < seq && x.en)
+          .slice(-2)
+          .map(x => x.en)
+          .join(' ');
+
+        const promptText = prevEn
+          ? `[NGỮ CẢNH TRƯỚC]: ${prevEn}\nHãy nghe kỹ toàn bộ audio đính kèm, chép đầy đủ tiếng Anh và dịch sang tiếng Việt.`
+          : 'Hãy nghe kỹ toàn bộ audio đính kèm, chép đầy đủ tiếng Anh và dịch sang tiếng Việt.';
+
+        const data = await fetchGeminiWithRetry({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{
+            role: 'user',
+            parts: [
+              { inlineData: { mimeType: 'audio/wav', data: base64 } },
+              { text: promptText }
+            ]
+          }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json'
+          }
+        });
+
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const parsed = safeParseJson(rawText);
+
+        if (parsed.en && parsed.vi && parsed.en.trim()) {
+          entry.en = parsed.en.trim();
+          entry.vi = parsed.vi.trim();
+
+          enEl.className = 'msg en-final';
+          enEl.querySelector('.body-text').textContent = entry.en;
+
+          viEl.className = 'msg vi-item';
+          viEl.querySelector('.body-text').textContent = entry.vi;
+          highlightLatestVi(viEl);
+
+          const validCount = transcriptHistory.filter(x => x.en).length;
+          countLabel.textContent = `${validCount} đoạn`;
+          enContainer.scrollTop = enContainer.scrollHeight;
+          viContainer.scrollTop = viContainer.scrollHeight;
+        } else {
+          // Đoạn im lặng / không có lời thoại -> xóa khung chờ cho gọn
+          enEl.remove();
+          viEl.remove();
+        }
+      } catch (err) {
+        enEl.className = 'msg sys-err';
+        enEl.querySelector('.body-text').textContent = `[Lỗi đoạn #${seq}: ${err.message}]`;
+        viEl.remove();
+      } finally {
+        pendingCount = Math.max(0, pendingCount - 1);
+        updateStatusUI();
+      }
+    }
+
+    function safeParseJson(str) {
+      try {
+        const cleaned = str.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        return JSON.parse(cleaned);
+      } catch (e) {
+        return {};
+      }
+    }
+
+    async function fetchGeminiWithRetry(payload, maxRetries = 3) {
       const apiKey = localStorage.getItem('gemini_api_key');
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         const res = await fetch(url, {
@@ -528,403 +757,25 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
         const msg = errData?.error?.message || `HTTP ${res.status}`;
 
         if ((res.status === 503 || res.status === 429 || msg.toLowerCase().includes('high demand')) && attempt < maxRetries) {
-          await new Promise(r => setTimeout(r, 800));
+          await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
           continue;
         }
         throw new Error(msg);
       }
     }
 
-    // ================= CHẾ ĐỘ 1: AI AUDIO =================
-    async function acquireMicStream() {
-      if (mediaStream) {
-        mediaStream.getTracks().forEach(t => t.stop());
-        mediaStream = null;
-      }
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-    }
-
-    async function startAiAudioMode() {
-      try {
-        await acquireMicStream();
-      } catch (err) {
-        appendSystemError(`Không mở được Micro: ${err.message}`);
-        stopListening();
-        return;
-      }
-      recordNextAiChunk();
-    }
-
-    async function recoverAiStream() {
-      if (isRestartingStream || !isListening || engineMode !== 'ai') return;
-      isRestartingStream = true;
-      setStatus('translating', 'Đang nối lại mic...');
-      try {
-        await acquireMicStream();
-        recordNextAiChunk();
-      } catch (e) {
-        appendSystemError(`Mất kết nối mic: ${e.message}`);
-      } finally {
-        isRestartingStream = false;
-      }
-    }
-
-    function recordNextAiChunk() {
-      if (!isListening || engineMode !== 'ai') return;
-      const track = mediaStream?.getAudioTracks()?.[0];
-      if (!track || track.readyState === 'ended' || track.muted) {
-        recoverAiStream();
-        return;
-      }
-
-      const mimeType = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm';
-      audioChunks = [];
-      mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
-
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) audioChunks.push(e.data);
-      };
-
-      mediaRecorder.onstop = () => {
-        const blob = new Blob(audioChunks, { type: mimeType });
-        const kb = Math.round(blob.size / 1024);
-        lastChunkKB = `${kb}KB`;
-
-        if (blob.size <= 1500) {
-          if (isListening && engineMode === 'ai') recoverAiStream();
-          return;
-        }
-
-        if (isListening && engineMode === 'ai') {
-          recordNextAiChunk();
-        }
-        processAiAudioBlob(blob, mimeType);
-      };
-
-      mediaRecorder.start();
-      setStatus('listening', 'AI Audio: Đang thu...');
-      aiChunkStart = Date.now();
-
-      clearTimeout(aiLoopTimer);
-      clearInterval(aiCountdownInterval);
-      aiLoopTimer = setTimeout(() => {
-        if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
-      }, AI_CHUNK_MS);
-
-      aiCountdownInterval = setInterval(() => {
-        if (!isListening || engineMode !== 'ai') { timerLabel.textContent = ''; return; }
-        const sec = Math.floor((Date.now() - aiChunkStart) / 1000);
-        timerLabel.textContent = lastChunkKB ? `${sec}s/8s • ${lastChunkKB}` : `${sec}s/8s`;
-      }, 500);
-    }
-
-    function forceCutAiAudio() {
-      clearTimeout(aiLoopTimer);
-      clearInterval(aiCountdownInterval);
-      if (mediaRecorder && mediaRecorder.state === 'recording') {
-        mediaRecorder.stop();
-      }
-    }
-
-    function stopAiAudioMode() {
-      clearTimeout(aiLoopTimer);
-      clearInterval(aiCountdownInterval);
-      timerLabel.textContent = '';
-      lastChunkKB = '';
-      if (mediaRecorder && mediaRecorder.state === 'recording') {
-        try { mediaRecorder.stop(); } catch (e) {}
-      }
-      if (mediaStream) {
-        mediaStream.getTracks().forEach(t => t.stop());
-        mediaStream = null;
-      }
-    }
-
-    async function processAiAudioBlob(blob, mimeType) {
-      const seq = ++chunkCounter;
-      const base64 = await blobToBase64(blob);
-      setStatus('translating', 'AI đang nghe & dịch...');
-
-      try {
-        const data = await fetchGeminiWithRetry({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT_AUDIO }] },
-          contents: [{
-            role: 'user',
-            parts: [
-              { inlineData: { mimeType: mimeType, data: base64 } },
-              { text: 'Nghe và dịch sang tiếng Việt.' }
-            ]
-          }],
-          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
-        });
-
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-        const parsed = JSON.parse(rawText);
-
-        if (parsed.en && parsed.vi && parsed.en.trim()) {
-          const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          appendEnBubble(timeStr, parsed.en.trim());
-          transcriptHistory.push({ time: timeStr, en: parsed.en.trim(), vi: parsed.vi.trim() });
-          const viBubble = appendViBubble(timeStr, parsed.vi.trim());
-          countLabel.textContent = `${transcriptHistory.length} câu`;
-
-          if (seq > lastSpokenSeq) {
-            lastSpokenSeq = seq;
-            highlightLatestVi(viBubble);
-            speakVietnamese(parsed.vi.trim());
-          }
-        }
-      } catch (err) {
-        appendSystemError(`Lỗi AI Audio: ${err.message}`);
-      } finally {
-        if (isListening && engineMode === 'ai') {
-          setStatus('listening', 'AI Audio: Đang thu...');
-        }
-      }
-    }
-
-    function blobToBase64(blob) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result.split(',')[1]);
-        reader.readAsDataURL(blob);
-      });
-    }
-
-    // ================= CHẾ ĐỘ 2: LIVE SAFARI =================
-    function setupRecognition() {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) return null;
-
-      const rec = new SpeechRecognition();
-      rec.lang = 'en-US';
-      rec.continuous = false;
-      rec.interimResults = true;
-
-      rec.onstart = () => {
-        if (isListening) {
-          setStatus('listening', 'Live: Đang nghe...');
-          startLiveHardCapTimer();
-        }
-      };
-
-      rec.onresult = (event) => {
-        liveAbortCount = 0;
-        let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const res = event.results[i];
-          const text = res[0].transcript.trim();
-          if (!text) continue;
-
-          if (res.isFinal) {
-            currentInterim = '';
-            removeInterimBubble();
-            handleFinalEnglish(text);
-            resetLiveHardCapTimer();
-          } else {
-            interim += (interim ? ' ' : '') + text;
-          }
-        }
-        if (interim) {
-          currentInterim = interim;
-          renderInterimBubble(interim);
-        }
-      };
-
-      rec.onerror = (event) => {
-        const err = event.error || 'unknown';
-        if (err === 'aborted') {
-          liveAbortCount++;
-          if (liveAbortCount >= 2) {
-            appendSystemError('Safari bị lỗi "aborted". Hãy chuyển sang "🎙️ AI Audio".');
-            stopListening();
-          }
-          return;
-        }
-        if (err === 'no-speech') return;
-        setStatus('error', `Lỗi Live: ${err}`);
-      };
-
-      rec.onend = () => {
-        stopLiveHardCapTimer();
-        if (isListening && engineMode === 'live' && !isSpeakingTTS) {
-          setTimeout(() => {
-            if (isListening && engineMode === 'live' && !isSpeakingTTS) {
-              try { rec.start(); } catch (e) {}
-            }
-          }, 250);
-        }
-      };
-
-      return rec;
-    }
-
-    function startLiveHardCapTimer() {
-      stopLiveHardCapTimer();
-      chunkStartTime = Date.now();
-      hardCapTimer = setTimeout(() => {
-        if (isListening && engineMode === 'live' && currentInterim.trim()) forceCutLive();
-      }, LIVE_HARD_CAP_MS);
-
-      capCountdownInterval = setInterval(() => {
-        if (!isListening || !currentInterim.trim()) { timerLabel.textContent = ''; return; }
-        timerLabel.textContent = `${Math.floor((Date.now() - chunkStartTime) / 1000)}s / 10s`;
-      }, 500);
-    }
-
-    function resetLiveHardCapTimer() {
-      if (isListening && engineMode === 'live') startLiveHardCapTimer();
-    }
-
-    function stopLiveHardCapTimer() {
-      if (hardCapTimer) clearTimeout(hardCapTimer);
-      if (capCountdownInterval) clearInterval(capCountdownInterval);
-      hardCapTimer = null;
-      capCountdownInterval = null;
-      timerLabel.textContent = '';
-    }
-
-    function forceCutLive() {
-      const text = currentInterim.trim();
-      if (!text) return;
-      currentInterim = '';
-      removeInterimBubble();
-      handleFinalEnglish(text);
-      if (recognition) { try { recognition.stop(); } catch (e) {} }
-    }
-
-    // ================= ĐIỀU KHIỂN CHUNG =================
-    function startListening() {
-      const apiKey = localStorage.getItem('gemini_api_key');
-      if (!apiKey) { settingsModal.classList.add('open'); return; }
-
-      if ('speechSynthesis' in window && !isMuted) {
-        window.speechSynthesis.cancel();
-        const unlock = new SpeechSynthesisUtterance('Bắt đầu');
-        unlock.lang = 'vi-VN';
-        if (viVoice) unlock.voice = viVoice;
-        unlock.rate = SPEEDS[speedIndex];
-        unlock.volume = 0.6;
-        window.speechSynthesis.speak(unlock);
-      }
-
-      liveAbortCount = 0;
-      isListening = true;
-      micBtn.classList.add('recording');
-      micBtn.innerHTML = '⏸️ Tạm dừng';
-      cutBtn.disabled = false;
-      clearEmptyHints();
-      requestWakeLock();
-
-      if (engineMode === 'ai') {
-        startAiAudioMode();
+    // ================= UI HELPERS =================
+    function updateStatusUI() {
+      if (!isListening) {
+        statusDot.className = 'dot';
+        statusText.textContent = pendingCount > 0 ? `Đang dịch nốt (${pendingCount})...` : 'Đã tạm dừng (v3.0)';
+      } else if (pendingCount > 0) {
+        statusDot.className = 'dot translating';
+        statusText.textContent = `Đang nghe & dịch (${pendingCount})...`;
       } else {
-        if (!recognition) recognition = setupRecognition();
-        if (!recognition) {
-          engineMode = 'ai';
-          updateModeUI();
-          startAiAudioMode();
-          return;
-        }
-        setTimeout(() => {
-          if (isListening) { try { recognition.start(); } catch (e) {} }
-        }, 350);
+        statusDot.className = 'dot listening';
+        statusText.textContent = 'Đang nghe liên tục...';
       }
-    }
-
-    function stopListening() {
-      isListening = false;
-      stopLiveHardCapTimer();
-      stopAiAudioMode();
-      micBtn.classList.remove('recording');
-      micBtn.innerHTML = '🎙️ Bắt đầu nghe';
-      cutBtn.disabled = true;
-      setStatus('', 'Đã tạm dừng (v2.5)');
-      releaseWakeLock();
-
-      if (recognition) { try { recognition.stop(); } catch (e) {} }
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    }
-
-    async function handleFinalEnglish(enText) {
-      const seq = ++chunkCounter;
-      const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      appendEnBubble(timeStr, enText);
-
-      const entryIndex = transcriptHistory.length;
-      const contextPrev = transcriptHistory.slice(-2).map(x => x.en).join(' ');
-      transcriptHistory.push({ time: timeStr, en: enText, vi: '...' });
-      const viBubble = appendViBubble(timeStr, 'Đang dịch...');
-      countLabel.textContent = `${transcriptHistory.length} câu`;
-
-      setStatus('translating', 'Đang dịch...');
-
-      try {
-        const userContent = contextPrev
-          ? `[NGỮ CẢNH TRƯỚC]: ${contextPrev}\n[CẦN DỊCH]: ${enText}`
-          : `[CẦN DỊCH]: ${enText}`;
-
-        const data = await fetchGeminiWithRetry({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT_TEXT }] },
-          contents: [{ role: 'user', parts: [{ text: userContent }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 200 }
-        });
-
-        const viText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-        if (!viText) throw new Error('Không có kết quả');
-
-        transcriptHistory[entryIndex].vi = viText;
-        viBubble.querySelector('.vi-text').textContent = viText;
-
-        if (seq > lastSpokenSeq) {
-          lastSpokenSeq = seq;
-          highlightLatestVi(viBubble);
-          speakVietnamese(viText);
-        }
-      } catch (err) {
-        viBubble.querySelector('.vi-text').textContent = `[Lỗi dịch: ${err.message}]`;
-      } finally {
-        if (isListening) {
-          setStatus('listening', engineMode === 'ai' ? 'AI Audio: Đang thu...' : 'Live: Đang nghe...');
-        }
-      }
-    }
-
-    function speakVietnamese(text) {
-      if (isMuted || !('speechSynthesis' in window) || !text) return;
-      window.speechSynthesis.cancel();
-
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'vi-VN';
-      if (viVoice) utter.voice = viVoice;
-      utter.rate = SPEEDS[speedIndex];
-
-      utter.onstart = () => {
-        isSpeakingTTS = true;
-        if (engineMode === 'live' && recognition) {
-          try { recognition.stop(); } catch (e) {}
-        }
-      };
-
-      utter.onend = utter.onerror = () => {
-        isSpeakingTTS = false;
-        if (isListening && engineMode === 'live' && recognition) {
-          setTimeout(() => {
-            if (isListening && engineMode === 'live' && !isSpeakingTTS) {
-              try { recognition.start(); } catch (e) {}
-            }
-          }, 150);
-        }
-      };
-
-      window.speechSynthesis.speak(utter);
-    }
-
-    function setStatus(state, text) {
-      statusDot.className = 'dot' + (state ? ' ' + state : '');
-      statusText.textContent = text;
     }
 
     function clearEmptyHints() {
@@ -932,86 +783,61 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       viContainer.querySelectorAll('.empty-hint').forEach(el => el.remove());
     }
 
-    function renderInterimBubble(text) {
+    function createPlaceholderBubble(container, time, text) {
       clearEmptyHints();
-      let el = document.getElementById('interimBubble');
-      if (!el) {
-        el = document.createElement('div');
-        el.id = 'interimBubble';
-        el.className = 'msg en-interim';
-        enContainer.appendChild(el);
-      }
-      el.textContent = text;
-      enContainer.scrollTop = enContainer.scrollHeight;
-    }
-
-    function removeInterimBubble() {
-      const el = document.getElementById('interimBubble');
-      if (el) el.remove();
-    }
-
-    function appendEnBubble(time, text) {
       const el = document.createElement('div');
-      el.className = 'msg en-final';
-      el.innerHTML = `<span class="msg-time">${time}</span>`;
-      const span = document.createElement('span');
-      span.textContent = text;
-      el.appendChild(span);
+      el.className = 'msg pending';
+      el.innerHTML = `<span class="msg-time">${time}</span><span class="body-text"></span>`;
+      el.querySelector('.body-text').textContent = text;
+      container.appendChild(el);
+      container.scrollTop = container.scrollHeight;
+      return el;
+    }
+
+    function appendSystemError(msg) {
+      clearEmptyHints();
+      const el = document.createElement('div');
+      el.className = 'msg sys-err';
+      el.textContent = msg;
       enContainer.appendChild(el);
       enContainer.scrollTop = enContainer.scrollHeight;
-    }
-
-    function appendViBubble(time, text) {
-      const el = document.createElement('div');
-      el.className = 'msg vi-item';
-      el.innerHTML = `<span class="msg-time">${time}</span><span class="vi-text"></span>`;
-      el.querySelector('.vi-text').textContent = text;
-      viContainer.appendChild(el);
-      viContainer.scrollTop = viContainer.scrollHeight;
-      return el;
     }
 
     function highlightLatestVi(targetEl) {
       viContainer.querySelectorAll('.vi-item.latest').forEach(el => el.classList.remove('latest'));
       targetEl.classList.add('latest');
-      viContainer.scrollTop = viContainer.scrollHeight;
     }
 
+    // ================= EVENTS =================
     micBtn.addEventListener('click', () => {
       if (isListening) stopListening();
       else startListening();
     });
 
     cutBtn.addEventListener('click', () => {
-      if (engineMode === 'ai') forceCutAiAudio();
-      else forceCutLive();
+      if (isListening) flushCurrentChunk();
     });
 
-    modeBtn.addEventListener('click', () => {
-      const wasListening = isListening;
-      if (wasListening) stopListening();
-      engineMode = engineMode === 'live' ? 'ai' : 'live';
-      localStorage.setItem('engine_mode', engineMode);
-      updateModeUI();
-      if (wasListening) startListening();
-    });
-
-    speedBtn.addEventListener('click', () => {
-      speedIndex = (speedIndex + 1) % SPEEDS.length;
-      speedBtn.textContent = `${SPEEDS[speedIndex]}x`;
-    });
-
-    muteBtn.addEventListener('click', () => {
-      isMuted = !isMuted;
-      muteBtn.classList.toggle('active', !isMuted);
-      muteBtn.textContent = isMuted ? '🔇' : '🔊';
-      if (isMuted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    copyBtn.addEventListener('click', async () => {
+      const valid = transcriptHistory.filter(x => x.en && x.vi);
+      if (!valid.length) {
+        alert('Chưa có nội dung để copy.');
+        return;
+      }
+      const text = valid.map(x => `[${x.time}]\nEN: ${x.en}\nVI: ${x.vi}`).join('\n\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = '✅ Đã copy';
+        setTimeout(() => { copyBtn.textContent = '📋 Copy'; }, 1500);
+      } catch (e) {
+        alert('Không thể copy tự động trên trình duyệt này.');
+      }
     });
 
     clearBtn.addEventListener('click', () => {
       transcriptHistory = [];
-      currentInterim = '';
-      countLabel.textContent = '0 câu';
+      segmentSeq = 0;
+      countLabel.textContent = '0 đoạn';
       enContainer.innerHTML = '';
       viContainer.innerHTML = '';
     });
@@ -1022,7 +848,6 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       const key = apiKeyInput.value.trim();
       if (!key) { alert('Vui lòng nhập Gemini API Key.'); return; }
       localStorage.setItem('gemini_api_key', key);
-      localStorage.setItem('gemini_model', modelSelect.value);
       settingsModal.classList.remove('open');
     });
 
