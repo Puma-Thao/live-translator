@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Phiên Dịch Live EN → VI (v2.4)</title>
+  <title>Phiên Dịch Live EN → VI (v2.5)</title>
   <style>
     :root {
       --bg: #000000;
@@ -334,7 +334,7 @@
   <div class="topbar">
     <div class="status-wrap">
       <span id="statusDot" class="dot"></span>
-      <span id="statusText">Sẵn sàng (v2.4)</span>
+      <span id="statusText">Sẵn sàng (v2.5)</span>
     </div>
     <div class="top-actions">
       <button id="modeBtn" class="chip-btn ai-mode" title="Chuyển chế độ thu âm">🎙️ AI Audio</button>
@@ -348,7 +348,7 @@
   <div class="panes">
     <div class="pane pane-en">
       <div class="pane-header">
-        <span>English (v2.4)</span>
+        <span>English (v2.5)</span>
         <span id="timerLabel"></span>
       </div>
       <div id="enContainer" class="scroll-area">
@@ -380,10 +380,9 @@
         <input id="apiKeyInput" type="password" placeholder="AIzaSy..." autocomplete="off" />
       </div>
       <div class="field">
-        <label for="modelSelect">Model Gemini ưu tiên</label>
+        <label for="modelSelect">Model Gemini</label>
         <select id="modelSelect">
-          <option value="gemini-2.5-flash">gemini-2.5-flash (Tự dự phòng sang 3.5-flash-lite)</option>
-          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Nhanh, ổn định)</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Chuẩn mới - Nhanh & Ổn định)</option>
         </select>
       </div>
       <div class="modal-actions">
@@ -397,6 +396,7 @@
     const SPEEDS = [1.0, 1.25, 1.4];
     const LIVE_HARD_CAP_MS = 10000;
     const AI_CHUNK_MS = 8000;
+    const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 
     const SYSTEM_PROMPT_TEXT = `Bạn là phiên dịch viên cabin chuyên nghiệp mảng sản xuất gỗ/nội thất và Industrial Engineering (IE).
 Nhiệm vụ: Dịch đoạn tiếng Anh [CẦN DỊCH] sang tiếng Việt tự nhiên, ngắn gọn, rõ ý để đọc nhanh qua tai nghe.
@@ -459,12 +459,8 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
 
     function init() {
       apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
-      let savedModel = localStorage.getItem('gemini_model');
-      if (savedModel === 'gemini-2.5-flash-lite') {
-        savedModel = 'gemini-3.5-flash-lite';
-        localStorage.setItem('gemini_model', savedModel);
-      }
-      if (savedModel) modelSelect.value = savedModel;
+      localStorage.setItem('gemini_model', DEFAULT_MODEL);
+      modelSelect.value = DEFAULT_MODEL;
       updateModeUI();
 
       loadVietnameseVoice();
@@ -514,16 +510,12 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       enContainer.scrollTop = enContainer.scrollHeight;
     }
 
-    async function fetchGeminiWithFallback(payload) {
+    // ================= GỌI GEMINI 3.5 FLASH LITE + TỰ THỬ LẠI KHI QUÁ TẢI =================
+    async function fetchGeminiWithRetry(payload, maxRetries = 2) {
       const apiKey = localStorage.getItem('gemini_api_key');
-      const primary = localStorage.getItem('gemini_model') || 'gemini-2.5-flash';
-      const models = primary === 'gemini-3.5-flash-lite'
-        ? ['gemini-3.5-flash-lite', 'gemini-2.5-flash']
-        : ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-      let lastErr = null;
-      for (const model of models) {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -534,17 +526,16 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
 
         const errData = await res.json().catch(() => ({}));
         const msg = errData?.error?.message || `HTTP ${res.status}`;
-        lastErr = new Error(msg);
 
-        if (res.status === 503 || res.status === 429 || res.status === 404 || msg.toLowerCase().includes('high demand') || msg.toLowerCase().includes('no longer available')) {
+        if ((res.status === 503 || res.status === 429 || msg.toLowerCase().includes('high demand')) && attempt < maxRetries) {
+          await new Promise(r => setTimeout(r, 800));
           continue;
         }
-        throw lastErr;
+        throw new Error(msg);
       }
-      throw lastErr;
     }
 
-    // ================= CHẾ ĐỘ 1: AI AUDIO (Tự hồi phục khi iOS ngắt mic) =================
+    // ================= CHẾ ĐỘ 1: AI AUDIO =================
     async function acquireMicStream() {
       if (mediaStream) {
         mediaStream.getTracks().forEach(t => t.stop());
@@ -602,10 +593,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
         lastChunkKB = `${kb}KB`;
 
         if (blob.size <= 1500) {
-          // iOS vừa ngắt luồng mic (thường sau khi đọc TTS) -> tự nối lại mic ngay
-          if (isListening && engineMode === 'ai') {
-            recoverAiStream();
-          }
+          if (isListening && engineMode === 'ai') recoverAiStream();
           return;
         }
 
@@ -660,7 +648,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       setStatus('translating', 'AI đang nghe & dịch...');
 
       try {
-        const data = await fetchGeminiWithFallback({
+        const data = await fetchGeminiWithRetry({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT_AUDIO }] },
           contents: [{
             role: 'user',
@@ -853,7 +841,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
       micBtn.classList.remove('recording');
       micBtn.innerHTML = '🎙️ Bắt đầu nghe';
       cutBtn.disabled = true;
-      setStatus('', 'Đã tạm dừng (v2.4)');
+      setStatus('', 'Đã tạm dừng (v2.5)');
       releaseWakeLock();
 
       if (recognition) { try { recognition.stop(); } catch (e) {} }
@@ -878,7 +866,7 @@ Trả về ĐÚNG định dạng JSON: {"en": "...", "vi": "..."} (không bọc 
           ? `[NGỮ CẢNH TRƯỚC]: ${contextPrev}\n[CẦN DỊCH]: ${enText}`
           : `[CẦN DỊCH]: ${enText}`;
 
-        const data = await fetchGeminiWithFallback({
+        const data = await fetchGeminiWithRetry({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT_TEXT }] },
           contents: [{ role: 'user', parts: [{ text: userContent }] }],
           generationConfig: { temperature: 0.2, maxOutputTokens: 200 }
